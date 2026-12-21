@@ -1,0 +1,38 @@
+name: Verify regression
+on:
+  push:
+    branches: [verify-bound-backoff-before-jitter]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Reproduce on upstream
+        run: |
+          git restore --source=cea5ef4e39288c52eed84523fefa1390c2de6d02 -- v2/call_option.go
+          if go test -C v2 -run '^TestBackoffRespectsMax$' . > /tmp/before.log 2>&1; then exit 1; fi
+          tail -60 /tmp/before.log
+          grep -F -- '--- FAIL: TestBackoffRespectsMax' /tmp/before.log
+          git restore --source=HEAD -- v2/call_option.go
+      - name: Test the fix
+        run: |
+          go test -C v2 -run '^TestBackoffRespectsMax$' .
+      - name: Run project tests
+        run: |
+          cd v2
+          go test -race -count=100 -run '^TestBackoff' .
+          go test ./...
+          go test -race ./...
+          go vet ./...
+          test -z "$(gofmt -l call_option.go call_option_test.go)"
+
