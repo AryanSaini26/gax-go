@@ -1,0 +1,43 @@
+name: Backend regression
+on:
+  push:
+    branches: [verify/backend-regression]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.26.x', '1.27.x']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Test against upstream
+        run: |
+          go version
+          git checkout 22d232eb0f1c598f448651b871855025119a236a -- v2/proto_json_stream.go
+          if go test -count=1 -run '^TestRecvTruncatedArray$' ./v2 > /tmp/before.log 2>&1; then
+            echo "Baseline passes on this toolchain"
+          else
+            tail -45 /tmp/before.log
+            grep -F -- '--- FAIL: TestRecvTruncatedArray' /tmp/before.log
+          fi
+          git checkout HEAD -- v2/proto_json_stream.go
+      - name: Test the fix and run the suite
+        run: |
+          go test -v -count=1 -run '^TestRecvTruncatedArray$' ./v2
+          go test -race -count=1 ./... ./v2/...
+      - name: Verify formatting
+        if: always()
+        run: |
+          gofmt -d v2/proto_json_stream.go v2/proto_json_stream_test.go
+          test -z "$(gofmt -l v2/proto_json_stream.go v2/proto_json_stream_test.go)"

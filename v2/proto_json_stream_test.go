@@ -137,6 +137,24 @@ func TestRecv(t *testing.T) {
 	}
 }
 
+func TestRecvTruncatedArray(t *testing.T) {
+	for _, input := range []string{"[", "[{}", "[{},", "[{}  "} {
+		t.Run(input, func(t *testing.T) {
+			rc := io.NopCloser(bytes.NewBufferString(input))
+			s := NewProtoJSONStreamReader(rc, (&serviceconfigpb.Property{}).ProtoReflect().Type())
+			defer s.Close()
+			if len(input) > 1 {
+				if _, err := s.Recv(); err != nil {
+					t.Fatalf("reading first message: %v", err)
+				}
+			}
+			if _, err := s.Recv(); err == nil || errors.Is(err, io.EOF) {
+				t.Errorf("got %v for truncated array %q, want a read error", err, input)
+			}
+		})
+	}
+}
+
 func TestRecvAfterClose(t *testing.T) {
 	empty := io.NopCloser(bytes.NewReader([]byte("[]")))
 	s := NewProtoJSONStreamReader(empty, nil)
