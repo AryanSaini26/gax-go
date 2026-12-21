@@ -158,8 +158,10 @@ func TestRecvTruncatedArray(t *testing.T) {
 func TestRecvAfterClose(t *testing.T) {
 	empty := io.NopCloser(bytes.NewReader([]byte("[]")))
 	s := NewProtoJSONStreamReader(empty, nil)
-	if _, err := s.Recv(); !errors.Is(err, io.EOF) {
-		t.Errorf("Expected %v but got %v", io.EOF, err)
+	for i := 0; i < 2; i++ {
+		if _, err := s.Recv(); !errors.Is(err, io.EOF) {
+			t.Errorf("Expected %v but got %v", io.EOF, err)
+		}
 	}
 
 	// Close to ensure reader is closed.
