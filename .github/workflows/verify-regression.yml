@@ -1,0 +1,38 @@
+name: Regression tests
+on:
+  push:
+    branches: [test-retain-http-details-when-reparsing]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Reproduce on upstream
+        run: |
+          git restore --source=cea5ef4e39288c52eed84523fefa1390c2de6d02 -- v2/apierror/apierror.go
+          if go test -C v2 -run '^TestReparseHTTPError$' ./apierror > /tmp/before.log 2>&1; then echo "Already passes on upstream"; exit 1; fi
+          tail -55 /tmp/before.log
+          grep -F -- 'got HTTP -1' /tmp/before.log
+          git restore --source=HEAD -- v2/apierror/apierror.go
+      - name: Test the change
+        run: |
+          go test -C v2 -run '^TestReparseHTTPError$' ./apierror
+      - name: Verify project
+        run: |
+          git diff --check cea5ef4e39288c52eed84523fefa1390c2de6d02 HEAD -- v2/apierror/apierror.go v2/apierror/apierror_test.go
+          cd v2
+          go test -race -count=50 -run '^TestReparseHTTPError$' ./apierror
+          go test ./...
+          go test -race ./...
+          go vet ./...
+          test -z "$(gofmt -l apierror/apierror{,_test}.go)"
